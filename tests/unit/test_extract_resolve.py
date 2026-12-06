@@ -64,37 +64,40 @@ def test_the_resolver_decides_in_code() -> None:
     nothing = FakeLLM()
     assert LlmResolver(nothing).resolve("x", []).action == "ADD" and nothing.calls == []
 
-    def answer(action: str, target: int | None) -> FakeLLM:
+    def answer(action: str, target: str | None) -> FakeLLM:
         return FakeLLM(resolve=lambda p: {"action": action, "target_id": target, "reason": "r"})
 
-    moved = LlmResolver(answer("UPDATE", 0)).resolve("Lives in Paris", [old])
+    moved = LlmResolver(answer("UPDATE", "m0")).resolve("Lives in Paris", [old])
     assert (moved.action, moved.target, moved.produced_by) == ("UPDATE", old.id, "fake:fake-model")
     # an id outside the candidates is refused here: the fact is added
-    stray = LlmResolver(answer("DELETE", 1)).resolve("x", [old])
+    stray = LlmResolver(answer("DELETE", "m1")).resolve("x", [old])
     assert (stray.action, stray.target) == ("ADD", None) and "not among" in stray.reason
     same = LlmResolver(answer("NOOP", None)).resolve("Lives in Berlin", [old])
     assert (same.action, same.target) == ("NOOP", None)
 
 
 def test_the_resolver_names_candidates_by_position_and_maps_the_answer_back() -> None:
-    """A model copies a short integer back reliably; a 36-character uuid it may garble, and a
-    garbled id used to fall back to ADD: a silent duplicate of a current fact."""
+    """A model copies a short id back reliably; a 36-character uuid it may garble, and a garbled
+    id used to fall back to ADD: a silent duplicate of a current fact. The ids are short strings,
+    not bare integers: given 0..n, qwen3:8b stopped choosing UPDATE (0/8; "m0".. 8/8; 2026-12-07)
+    """
     related = [memory("Lives in Berlin"), memory("Works as a nurse")]
 
-    def answer(target: int) -> FakeLLM:
+    def answer(target: str) -> FakeLLM:
         return FakeLLM(resolve=lambda p: {"action": "UPDATE", "target_id": target, "reason": "r"})
 
-    llm = answer(1)
+    llm = answer("m1")
     picked = LlmResolver(llm).resolve("Works as a doctor", related)
     [(_, payload)] = llm.calls
-    assert [e["id"] for e in payload["EXISTING"]] == [0, 1]
+    assert [e["id"] for e in payload["EXISTING"]] == ["m0", "m1"]
     assert [e["fact"] for e in payload["EXISTING"]] == ["Lives in Berlin", "Works as a nurse"]
     assert (picked.action, picked.target, picked.produced_by) == (
         "UPDATE",
         related[1].id,
         "fake:fake-model",
     )
-    for outside in (7, 2, -1):  # past the end, one past the last, and never Python's related[-1]
+    # past the end, one past the last, never related[-1], and only the exact listed form
+    for outside in ("m7", "m2", "m-1", "1", "M1", "m01", "m1 ", "", "m" + "9" * 5000):
         stray = LlmResolver(answer(outside)).resolve("Works as a doctor", related)
         assert (stray.action, stray.target) == ("ADD", None)
         assert "not among the candidates" in stray.reason
@@ -111,7 +114,7 @@ def test_the_extractor_tells_the_model_when_the_conversation_was_observed() -> N
 
 def test_an_update_can_keep_the_part_of_the_old_fact_that_still_holds() -> None:
     old = memory("lives in Wellington and works as a nurse")
-    answer = {"action": "UPDATE", "target_id": 0, "reason": "moved",
+    answer = {"action": "UPDATE", "target_id": "m0", "reason": "moved",
               "remainder": "works as a nurse"}  # fmt: skip
     llm = FakeLLM(resolve=lambda p: answer)
     resolution = LlmResolver(llm).resolve("moved to Auckland", [old])

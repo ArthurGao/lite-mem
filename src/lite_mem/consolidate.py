@@ -26,7 +26,7 @@ class _SummaryFact(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     content: str
-    sources: list[int]  # `id`s (positions) of EPISODES
+    sources: list[str]  # `id`s ("m0", "m1", …) of EPISODES
 
 
 class _SummaryAnswer(BaseModel):

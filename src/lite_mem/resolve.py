@@ -17,13 +17,13 @@ Action = Literal["ADD", "UPDATE", "DELETE", "NOOP"]
 
 
 class Decision(BaseModel):
-    """The role's structured output. `target_id` is the `id` (a position) of an EXISTING memory,
-    for UPDATE / DELETE."""
+    """The role's structured output. `target_id` is the `id` ("m0", "m1", …) of an EXISTING
+    memory, for UPDATE / DELETE."""
 
     model_config = ConfigDict(extra="forbid")
 
     action: Action
-    target_id: int | None
+    target_id: str | None
     reason: str
     # UPDATE / DELETE of a compound fact: the part of it that still holds, kept as its own memory
     # ("lives in Wellington and is a nurse" → moved: "is a nurse"). Required in the schema sent

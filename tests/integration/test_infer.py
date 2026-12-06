@@ -91,8 +91,8 @@ def test_a_fact_said_twice_in_one_batch_is_resolved_once(store: Store, clock: Cl
 
 
 def test_a_target_outside_the_candidates_is_added_instead(store: Store, clock: Clock) -> None:
-    engine, _ = _engine(  # one candidate: id 0 is the only one
-        store, clock, lambda p: {"action": "UPDATE", "target_id": 7, "reason": "r"}
+    engine, _ = _engine(  # one candidate: "m0" is the only one
+        store, clock, lambda p: {"action": "UPDATE", "target_id": "m7", "reason": "r"}
     )
     _say(engine, ADA, "Lives in Berlin")
     [e] = _say(engine, ADA, "Lives in Paris")
@@ -156,7 +156,7 @@ def test_a_target_changed_meanwhile_is_added_instead(store: Store, clock: Clock)
     def update_then_retire(payload: dict[str, Any]) -> dict[str, Any]:
         [berlin] = holder["engine"].list_memories(ADA)  # the only candidate (id 0)
         holder["engine"].delete(berlin.id)  # a concurrent change, as the model thinks
-        return {"action": "UPDATE", "target_id": 0, "reason": "moved"}
+        return {"action": "UPDATE", "target_id": "m0", "reason": "moved"}
 
     engine, _ = _engine(store, clock, update_then_retire)
     holder["engine"] = engine
@@ -352,7 +352,7 @@ def test_a_later_fact_of_the_batch_can_change_a_remainder(store: Store, clock: C
     leaves neither Wellington nor the nursing job current."""
 
     def decide(payload: dict[str, Any]) -> dict[str, Any]:
-        def hit(fact: str) -> int | None:
+        def hit(fact: str) -> str | None:
             return next((e["id"] for e in payload["EXISTING"] if e["fact"] == fact), None)
 
         compound = "lives in Wellington and works as a nurse"
@@ -377,7 +377,7 @@ def test_a_memory_whose_batch_replacement_was_deleted_can_be_replaced_again(
     one, a third fact aimed at the stored memory was redirected to the removed fact's id."""
 
     def decide(payload: dict[str, Any]) -> dict[str, Any]:
-        def hit(fact: str) -> int | None:
+        def hit(fact: str) -> str | None:
             return next((e["id"] for e in payload["EXISTING"] if e["fact"] == fact), None)
 
         new, home = payload["NEW"], hit("lives in Wellington")

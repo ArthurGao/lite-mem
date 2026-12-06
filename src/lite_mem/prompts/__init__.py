@@ -21,13 +21,13 @@ def load(name: str) -> str:
 
 
 def listed(memories: Sequence[Memory]) -> list[dict[str, Any]]:
-    """Memories as every prompt lists them: the fact, and its position as the id the model names
-    back (design §3); `picked` maps it to the memory."""
-    return [{"id": i, "fact": m.content} for i, m in enumerate(memories)]
+    """Memories as every prompt lists them: the fact, and a short id from its position ("m0",
+    "m1", …) that the model names back (design §3); `picked` maps it to the memory. Not a bare
+    integer: given 0..n, qwen3:8b stopped choosing UPDATE (0/8 vs 8/8, 2026-12-07)."""
+    return [{"id": f"m{i}", "fact": m.content} for i, m in enumerate(memories)]
 
 
-def picked(memories: Sequence[Memory], position: int | None) -> Memory | None:
-    """The memory a model named by its `listed` position; None for no id or one not listed."""
-    if position is None or not 0 <= position < len(memories):
-        return None
-    return memories[position]
+def picked(memories: Sequence[Memory], named: str | None) -> Memory | None:
+    """The memory a model named by its `listed` id; None for no id, another form, or one not
+    listed."""
+    return {f"m{i}": m for i, m in enumerate(memories)}.get(named or "")

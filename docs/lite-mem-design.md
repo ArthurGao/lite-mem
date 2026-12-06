@@ -104,8 +104,10 @@ All interfaces are `typing.Protocol`; tests use fake implementations and do not 
   (default `openai`, so the format is the same as records from before S12), and model is the model the response says actually answered.
 - **Code decides** (same approach as llm-steward):
   - If the target of a model's UPDATE/DELETE is not among the candidates, it is not executed and is handled as ADD;
-    prompts list candidates (EXISTING, FACTS, EPISODES) with their position (0..n-1) as the id, and code maps a position back to the memory
-    (a small model copies a short integer reliably; a garbled uuid used to become an ADD, a duplicate of a current fact);
+    prompts list candidates (EXISTING, FACTS, EPISODES) with a short id from their position (`m0`..`m{n-1}`), and code maps it back to the memory (only that exact form;
+    anything else is not a candidate). A small model copies a short id reliably; a garbled uuid used to become an ADD, a duplicate of a
+    current fact. Not bare integers: with `0..n-1` qwen3:8b stopped choosing UPDATE ("Started eating fish again" vs "Is vegetarian":
+    0/8 UPDATE, uuid 8/8, `m0`.. 8/8; eval 2026-12-07, emma's vegetarian stale in 3/3 runs);
   - a new fact whose text equals (up to case and spacing) a current memory of exactly the same scope among its related memories, or a fact
     this batch already accepted, is dropped without a `resolve` call, like a NOOP;
   - Extraction results are trimmed of whitespace, de-duplicated, and capped in count and length.
@@ -580,6 +582,15 @@ See `CLAUDE.md`. The next stage does not start before the close-out is done.
     not count them); a test for a fact repeated within one batch was added. Rejected: making `tests/data/llm_requests.json`'s
     payloads show positions and `OBSERVED_DATE` (its payloads are fixed inputs that pin the client's request body; positions and the
     date are pinned by `test_extract_resolve.py`).
+- **2026-12-07, eval of the change above (qwen3:8b, `-v resolve`, 3 runs per set, one at a time) found two regressions:**
+  - Bare integer ids made the resolver stop superseding: emma's "vegetarian" stayed current in 3/3 runs (before: 1/3, the other
+    a lost session). Probe, same fact and candidates, 8 calls each: uuid ids 8/8 UPDATE, `0..n` 0/8 (the model answers ADD,
+    "unrelated"), `0..n` with the old prompt wording 3/8, `m0`.. 8/8. Ids are now `m0`..`m{n-1}` strings; `picked` accepts only
+    that exact form.
+  - The extraction prompt's location example ("Lives in Shanghai" / "住在上海", three times) is copied as a fact: chen's
+    "我和老公小李住在杭州…" gave an extra "住在上海" in 10/10 calls before the change; with the `OBSERVED_DATE` rule, li's
+    "在 Shenzhen 工作" became "住在上海" in 8/8 (before 0/8) and Shenzhen was lost. The examples are now "Plays the cello" /
+    "会拉大提琴": li 8/8 Shenzhen, chen 8/8 杭州, no copy of the new example.
 
 ## 13. Open questions
 
