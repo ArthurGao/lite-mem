@@ -1,9 +1,17 @@
 """The engine's data shapes (design §3)."""
 
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any, Literal, get_args
+
+Clock = Callable[[], datetime]  # the engine's (and the extractor's) "now"
+
+
+def utcnow() -> datetime:
+    return datetime.now(UTC)
+
 
 MemoryType = Literal["semantic", "episodic", "procedural", "profile"]
 # ADD a new memory; CORRECT its wording in place (same id); SUPERSEDE it by a new memory (the fact

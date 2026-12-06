@@ -2,7 +2,6 @@
 retrieved but `as_of` still sees it; `maintain` records EXPIRE at the expiry time; similar
 memories merge into one with MERGE history; nothing is ever deleted."""
 
-import uuid
 from datetime import timedelta
 from typing import Any
 
@@ -157,7 +156,7 @@ def test_old_episodes_are_summarised_when_enabled(store: Store, clock: Clock) ->
     def summary(payload: dict[str, Any]) -> dict[str, Any]:
         refunds = [e["id"] for e in payload["EPISODES"] if "refund" in e["fact"]]
         return {"facts": [{"content": "asks about refunds every Friday", "sources": refunds},
-                          {"content": "not a source", "sources": ["nonsense"]}]}  # fmt: skip
+                          {"content": "not a source", "sources": [99]}]}  # fmt: skip
 
     engine, llm = _maintaining(
         store, clock, consolidate=summary, merge_threshold=None, summarise_after_days=7,
@@ -208,7 +207,9 @@ def test_a_group_that_changed_during_the_model_call_is_skipped(store: Store, clo
     holder: dict[str, MemoryEngine] = {}
 
     def meanwhile(payload: dict[str, Any]) -> dict[str, Any]:
-        holder["engine"].delete(uuid.UUID(payload["FACTS"][0]["id"]), reason="user removed it")
+        listed = payload["FACTS"][0]["fact"]  # FACTS ids are positions: found by its wording
+        [first] = [m for m in holder["engine"].list_memories(ADA) if m.content == listed]
+        holder["engine"].delete(first.id, reason="user removed it")
         return _same(payload)
 
     engine, _ = _maintaining(store, clock, consolidate=meanwhile)
@@ -272,14 +273,16 @@ def test_a_merged_memory_expires_only_when_all_its_sources_would(
 
 def test_summary_sources_are_given_ids_each_used_once() -> None:
     episodes = [memory(f"episode {n}", type="episodic") for n in range(3)]
-    a, b, c = (str(e.id) for e in episodes)
+    a, b, c = 0, 1, 2  # EPISODES ids are positions
     llm = FakeLLM(consolidate=lambda p: {"facts": [
         {"content": "first", "sources": [a, b, a]},
-        {"content": "second", "sources": [b, c, "not-an-id"]},
+        {"content": "second", "sources": [b, c, 3, -1]},
         {"content": "third", "sources": [a]},
         {"content": "  ", "sources": [c]},
     ]})  # fmt: skip
     summaries = LlmConsolidator(llm).summarise(episodes)
+    [(_, payload)] = llm.calls
+    assert [e["id"] for e in payload["EPISODES"]] == [0, 1, 2]
     assert [(s.content, s.sources) for s in summaries] == [
         ("first", (episodes[0].id, episodes[1].id)),
         ("second", (episodes[2].id,)),

@@ -17,12 +17,13 @@ Action = Literal["ADD", "UPDATE", "DELETE", "NOOP"]
 
 
 class Decision(BaseModel):
-    """The role's structured output. `target_id` names an EXISTING memory for UPDATE / DELETE."""
+    """The role's structured output. `target_id` is the `id` (a position) of an EXISTING memory,
+    for UPDATE / DELETE."""
 
     model_config = ConfigDict(extra="forbid")
 
     action: Action
-    target_id: str | None
+    target_id: int | None
     reason: str
     # UPDATE / DELETE of a compound fact: the part of it that still holds, kept as its own memory
     # ("lives in Wellington and is a nurse" → moved: "is a nurse"). Required in the schema sent
@@ -58,14 +59,16 @@ class LlmResolver:
         decision, provenance = self._llm.structured("resolve", self._prompt, payload, Decision)
         if decision.action in ("ADD", "NOOP"):
             return Resolution(decision.action, None, decision.reason, provenance.tag)
-        try:
-            target = uuid.UUID(decision.target_id or "")
-        except ValueError:
-            reason = f"model chose {decision.action} of {decision.target_id!r}, not an id; added"
+        chosen = prompts.picked(related, decision.target_id)
+        if chosen is None:
+            reason = (
+                f"model chose {decision.action} of {decision.target_id!r}, "
+                "not among the candidates; added"
+            )
             return Resolution("ADD", None, reason, provenance.tag)
-        # Whether the target is among the candidates and still current: the engine decides.
+        # Whether the target is still current: the engine decides.
         remainder = (decision.remainder or "").strip() or None
-        return Resolution(decision.action, target, decision.reason, provenance.tag, remainder)
+        return Resolution(decision.action, chosen.id, decision.reason, provenance.tag, remainder)
 
 
 class AddOnlyResolver:

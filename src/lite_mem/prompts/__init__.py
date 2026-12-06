@@ -21,5 +21,13 @@ def load(name: str) -> str:
 
 
 def listed(memories: Sequence[Memory]) -> list[dict[str, Any]]:
-    """Memories as every prompt lists them: an id the model may name back, and the fact."""
-    return [{"id": str(m.id), "fact": m.content} for m in memories]
+    """Memories as every prompt lists them: the fact, and its position as the id the model names
+    back (design §3); `picked` maps it to the memory."""
+    return [{"id": i, "fact": m.content} for i, m in enumerate(memories)]
+
+
+def picked(memories: Sequence[Memory], position: int | None) -> Memory | None:
+    """The memory a model named by its `listed` position; None for no id or one not listed."""
+    if position is None or not 0 <= position < len(memories):
+        return None
+    return memories[position]

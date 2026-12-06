@@ -9,7 +9,7 @@ import logging
 import re
 import uuid
 from collections.abc import Callable, Sequence
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from typing import Any, Literal
 
 from pydantic import TypeAdapter, ValidationError
@@ -28,6 +28,7 @@ from lite_mem.sensitive import Finding, Policy, find, mask
 from lite_mem.stores.base import Filters, Store, Tx
 from lite_mem.types import (
     MEMORY_TYPES,
+    Clock,
     EventOp,
     Fact,
     HistoryEntry,
@@ -38,6 +39,7 @@ from lite_mem.types import (
     MemoryType,
     Message,
     Scope,
+    utcnow,
 )
 
 MAX_FACT_CHARS = 2000
@@ -52,13 +54,8 @@ MAX_MESSAGES = 200
 MAX_MESSAGE_CHARS = 20_000
 MAX_LIST = 10_000
 
-Clock = Callable[[], datetime]
 _EVENTS = TypeAdapter(list[MemoryEvent])  # idempotency results, stored as JSON
 log = logging.getLogger("lite_mem")
-
-
-def _utcnow() -> datetime:
-    return datetime.now(UTC)
 
 
 # The write operations `_apply` knows (design §3). A new memory is an Add; the memories it
@@ -158,7 +155,7 @@ class MemoryEngine:
         sensitive: Policy = "drop",
         consolidator: Consolidator | None = None,
         maintenance: MaintainConfig | None = None,
-        clock: Clock = _utcnow,
+        clock: Clock = utcnow,
     ) -> None:
         self._ns = valid_namespace(namespace)
         self._store = store
@@ -699,9 +696,10 @@ class MemoryEngine:
                 for local, step in accepted.items()
                 if isinstance(step.op, Add)
             ]
-            if _held(add.fact.content, [m.content for m in pending]):  # this batch says it
-                continue
             candidates = near + pending
+            # said word for word already (stored, or earlier in this batch): a NOOP, no call
+            if _held(add.fact.content, [m.content for m in candidates]):
+                continue
             decision = self._resolver.resolve(add.fact.content, candidates)
             action, target, reason = decision.action, decision.target, decision.reason
             allowed = {m.id for m in near} | set(accepted)

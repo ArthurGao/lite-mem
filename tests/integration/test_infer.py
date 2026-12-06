@@ -9,11 +9,18 @@ import pytest
 
 from lite_mem.engine import MemoryEngine
 from lite_mem.extract import LlmExtractor
-from lite_mem.resolve import LlmResolver
+from lite_mem.resolve import LlmResolver, Resolution
 from lite_mem.stores.base import Store
-from lite_mem.testing import FakeEmbedder, FakeLLM, Handler, update_when, user_lines
-from lite_mem.types import Message, Scope
-from tests.conftest import Clock, current, tx_class
+from lite_mem.testing import (
+    FakeEmbedder,
+    FakeLLM,
+    Handler,
+    RuleExtractor,
+    update_when,
+    user_lines,
+)
+from lite_mem.types import Memory, Message, Scope
+from tests.conftest import Clock, count_rows, current, tx_class
 
 ADA = Scope(user_id="ada")
 BOB = Scope(user_id="bob")
@@ -60,10 +67,32 @@ def test_a_duplicate_is_not_written_again(store: Store, clock: Clock) -> None:
     assert current(engine) == ["我喜欢绿茶"]
 
 
+def test_a_fact_already_stored_word_for_word_asks_no_model(store: Store, clock: Clock) -> None:
+    """The same text up to case and spacing is a duplicate whether this batch or an earlier one
+    said it: no resolve call (whose ADD would store it twice), nothing written, like a NOOP."""
+    engine, llm = _engine(
+        store, clock, lambda p: {"action": "ADD", "target_id": None, "reason": "new"}
+    )
+    _say(engine, ADA, "Lives in Shanghai")
+    assert _say(engine, ADA, " lives in  shanghai") == []
+    assert [role for role, _ in llm.calls if role == "resolve"] == []
+    assert count_rows(store, "memories") == 1 and current(engine) == ["Lives in Shanghai"]
+
+
+def test_a_fact_said_twice_in_one_batch_is_resolved_once(store: Store, clock: Clock) -> None:
+    engine, llm = _engine(
+        store, clock, lambda p: {"action": "ADD", "target_id": None, "reason": "new"}
+    )
+    _say(engine, ADA, "Lives in Shanghai")
+    [event] = _say(engine, ADA, "Works as a nurse", "works as a  NURSE")
+    assert (event.op, event.content) == ("ADD", "Works as a nurse")
+    assert [p["NEW"] for role, p in llm.calls if role == "resolve"] == ["Works as a nurse"]
+    assert count_rows(store, "memories") == 2
+
+
 def test_a_target_outside_the_candidates_is_added_instead(store: Store, clock: Clock) -> None:
-    stray = str(uuid.uuid4())
-    engine, _ = _engine(
-        store, clock, lambda p: {"action": "UPDATE", "target_id": stray, "reason": "r"}
+    engine, _ = _engine(  # one candidate: id 0 is the only one
+        store, clock, lambda p: {"action": "UPDATE", "target_id": 7, "reason": "r"}
     )
     _say(engine, ADA, "Lives in Berlin")
     [e] = _say(engine, ADA, "Lives in Paris")
@@ -125,9 +154,9 @@ def test_a_target_changed_meanwhile_is_added_instead(store: Store, clock: Clock)
     holder: dict[str, MemoryEngine] = {}
 
     def update_then_retire(payload: dict[str, Any]) -> dict[str, Any]:
-        target = payload["EXISTING"][0]["id"]
-        holder["engine"].delete(uuid.UUID(target))  # a concurrent change, as the model thinks
-        return {"action": "UPDATE", "target_id": target, "reason": "moved"}
+        [berlin] = holder["engine"].list_memories(ADA)  # the only candidate (id 0)
+        holder["engine"].delete(berlin.id)  # a concurrent change, as the model thinks
+        return {"action": "UPDATE", "target_id": 0, "reason": "moved"}
 
     engine, _ = _engine(store, clock, update_then_retire)
     holder["engine"] = engine
@@ -213,15 +242,21 @@ def test_a_later_fact_can_replace_an_earlier_one_of_its_batch(store: Store, cloc
 
 
 def test_a_resolver_cannot_reach_another_users_memory(store: Store, clock: Clock) -> None:
-    """Whatever a resolver answers, only its candidates can be superseded or deleted."""
-    holder: dict[str, str] = {}
+    """Whatever a resolver answers, only its candidates can be superseded or deleted. The LLM
+    resolver names candidates by position; any other `Resolver` may return any id."""
+    holder: dict[str, uuid.UUID] = {}
 
-    def aim_at_bob(payload: dict[str, Any]) -> dict[str, Any]:
-        return {"action": "UPDATE", "target_id": holder["bob"], "reason": "wrong user"}
+    class AimAtBob:
+        def resolve(self, new: str, related: list[Memory]) -> Resolution:
+            if not related:
+                return Resolution("ADD", None, "nothing related", None)
+            return Resolution("UPDATE", holder["bob"], "wrong user", None)
 
-    engine, _ = _engine(store, clock, aim_at_bob)
+    engine = MemoryEngine(
+        store, "app", FakeEmbedder(), extractor=RuleExtractor(), resolver=AimAtBob(), clock=clock
+    )
     [bobs] = _say(engine, BOB, "Lives in Berlin")
-    holder["bob"] = str(bobs.memory_id)
+    holder["bob"] = bobs.memory_id
     _say(engine, ADA, "Lives in Rome")  # nothing of hers yet: resolved without asking
     [event] = _say(engine, ADA, "Lives in Paris")
     assert event.op == "ADD" and "not among the candidates" in (event.reason or "")
@@ -317,14 +352,14 @@ def test_a_later_fact_of_the_batch_can_change_a_remainder(store: Store, clock: C
     leaves neither Wellington nor the nursing job current."""
 
     def decide(payload: dict[str, Any]) -> dict[str, Any]:
-        def hit(fact: str) -> str | None:
+        def hit(fact: str) -> int | None:
             return next((e["id"] for e in payload["EXISTING"] if e["fact"] == fact), None)
 
         compound = "lives in Wellington and works as a nurse"
-        if "moved" in payload["NEW"] and hit(compound):
+        if "moved" in payload["NEW"] and hit(compound) is not None:
             return {"action": "UPDATE", "target_id": hit(compound), "reason": "moved",
                     "remainder": "works as a nurse"}  # fmt: skip
-        if "quit" in payload["NEW"] and hit("works as a nurse"):  # the remainder
+        if "quit" in payload["NEW"] and hit("works as a nurse") is not None:  # the remainder
             return {"action": "UPDATE", "target_id": hit("works as a nurse"), "reason": "quit",
                     "remainder": None}  # fmt: skip
         return {"action": "ADD", "target_id": None, "reason": "new", "remainder": None}
@@ -342,15 +377,15 @@ def test_a_memory_whose_batch_replacement_was_deleted_can_be_replaced_again(
     one, a third fact aimed at the stored memory was redirected to the removed fact's id."""
 
     def decide(payload: dict[str, Any]) -> dict[str, Any]:
-        def hit(fact: str) -> str | None:
+        def hit(fact: str) -> int | None:
             return next((e["id"] for e in payload["EXISTING"] if e["fact"] == fact), None)
 
         new, home = payload["NEW"], hit("lives in Wellington")
-        if new == "moved to Auckland" and home:
+        if new == "moved to Auckland" and home is not None:
             return {"action": "UPDATE", "target_id": home, "reason": "moved"}
-        if new == "Auckland fell through" and hit("moved to Auckland"):
+        if new == "Auckland fell through" and hit("moved to Auckland") is not None:
             return {"action": "DELETE", "target_id": hit("moved to Auckland"), "reason": "off"}
-        if new == "moved to Sydney" and home:
+        if new == "moved to Sydney" and home is not None:
             return {"action": "UPDATE", "target_id": home, "reason": "moved"}
         return {"action": "ADD", "target_id": None, "reason": "new"}
 

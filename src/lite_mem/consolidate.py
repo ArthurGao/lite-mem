@@ -26,7 +26,7 @@ class _SummaryFact(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     content: str
-    sources: list[str]
+    sources: list[int]  # `id`s (positions) of EPISODES
 
 
 class _SummaryAnswer(BaseModel):
@@ -77,13 +77,11 @@ class LlmConsolidator:
         answer, provenance = self._llm.structured(
             "consolidate", self._summarise, payload, _SummaryAnswer
         )
-        given = {str(m.id): m.id for m in episodes}
         used: set[uuid.UUID] = set()
         summaries: list[Summary] = []
         for fact in answer.facts:  # code decides: only given ids, each once, and some content
-            sources = tuple(
-                dict.fromkeys(given[s] for s in fact.sources if s in given and given[s] not in used)
-            )
+            named = (prompts.picked(episodes, s) for s in fact.sources)
+            sources = tuple(dict.fromkeys(m.id for m in named if m and m.id not in used))
             if fact.content.strip() and sources:
                 used.update(sources)
                 summaries.append(Summary(fact.content.strip(), sources, provenance.tag))

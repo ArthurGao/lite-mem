@@ -104,7 +104,13 @@ All interfaces are `typing.Protocol`; tests use fake implementations and do not 
   (default `openai`, so the format is the same as records from before S12), and model is the model the response says actually answered.
 - **Code decides** (same approach as llm-steward):
   - If the target of a model's UPDATE/DELETE is not among the candidates, it is not executed and is handled as ADD;
+    prompts list candidates (EXISTING, FACTS, EPISODES) with their position (0..n-1) as the id, and code maps a position back to the memory
+    (a small model copies a short integer reliably; a garbled uuid used to become an ADD, a duplicate of a current fact);
+  - a new fact whose text equals (up to case and spacing) a current memory of exactly the same scope among its related memories, or a fact
+    this batch already accepted, is dropped without a `resolve` call, like a NOOP;
   - Extraction results are trimmed of whitespace, de-duplicated, and capped in count and length.
+  - The extractor sends `OBSERVED_DATE` (its clock's date and weekday, `2026-11-12 (Thursday)`, UTC by default) and the prompt asks for relative
+    times ("on Monday") to be written as the date they mean.
 
 ### Shape of a memory
 
@@ -561,6 +567,19 @@ See `CLAUDE.md`. The next stage does not start before the close-out is done.
     comparison's model name is also taken from the target, and when `dim` is configured it is no longer probed. Rejected: making the "key has been migrated" hint a general lite-model mechanism (if lite-rag's
     embedding migration writes another copy, move it over then); the LLM and the embedder sharing one SDK client (timeouts and retries differ, so they cannot be shared).
   - Codex: no findings.
+- **Integer candidate ids, stored exact duplicates, observed date (2026-12-06, no API or schema change)**: see §3 "Code decides".
+  The observed date comes from `LlmExtractor`'s own clock (UTC by default), not the engine's: passing the engine's clock or a
+  conversation timestamp into `Extractor.extract` would change a public Protocol, so an imported or replayed conversation still
+  resolves "on Monday" against the time it is processed, and a user far from UTC can be a day off; both wait for an API decision.
+  The stored-duplicate skip applies to every resolver, `add_only` included (the eval's mem0-like baseline now drops word-for-word
+  restatements of stored facts too), and like a NOOP it leaves no event and does not refresh the old memory's metadata or expiry.
+  - /simplify: `Clock` / `utcnow` moved to `types.py` (the engine and the extractor share them); the observed day is taken in UTC
+    like `context.j2`'s dates. Not done: one shared "not among the candidates" reason for the resolver and the engine (two layers,
+    two messages); dropping the unused ids from the merge prompt's FACTS (out of scope).
+  - Codex: the resolve prompt now says to copy the id as listed (it did not say the ids start at 0: the model reads them, it does
+    not count them); a test for a fact repeated within one batch was added. Rejected: making `tests/data/llm_requests.json`'s
+    payloads show positions and `OBSERVED_DATE` (its payloads are fixed inputs that pin the client's request body; positions and the
+    date are pinned by `test_extract_resolve.py`).
 
 ## 13. Open questions
 

@@ -1,6 +1,5 @@
 import json
 import time
-import uuid
 from datetime import UTC, datetime
 from typing import Any
 
@@ -65,23 +64,54 @@ def test_the_resolver_decides_in_code() -> None:
     nothing = FakeLLM()
     assert LlmResolver(nothing).resolve("x", []).action == "ADD" and nothing.calls == []
 
-    def answer(action: str, target: str | None) -> FakeLLM:
+    def answer(action: str, target: int | None) -> FakeLLM:
         return FakeLLM(resolve=lambda p: {"action": action, "target_id": target, "reason": "r"})
 
-    moved = LlmResolver(answer("UPDATE", str(old.id))).resolve("Lives in Paris", [old])
+    moved = LlmResolver(answer("UPDATE", 0)).resolve("Lives in Paris", [old])
     assert (moved.action, moved.target, moved.produced_by) == ("UPDATE", old.id, "fake:fake-model")
-    garbled = LlmResolver(answer("DELETE", "the cat one")).resolve("x", [old])
-    assert (garbled.action, garbled.target) == ("ADD", None) and "not an id" in garbled.reason
-    # an id outside the candidates is passed on: the engine refuses it (test_infer.py)
-    stray = uuid.uuid4()
-    assert LlmResolver(answer("DELETE", str(stray))).resolve("x", [old]).target == stray
+    # an id outside the candidates is refused here: the fact is added
+    stray = LlmResolver(answer("DELETE", 1)).resolve("x", [old])
+    assert (stray.action, stray.target) == ("ADD", None) and "not among" in stray.reason
     same = LlmResolver(answer("NOOP", None)).resolve("Lives in Berlin", [old])
     assert (same.action, same.target) == ("NOOP", None)
 
 
+def test_the_resolver_names_candidates_by_position_and_maps_the_answer_back() -> None:
+    """A model copies a short integer back reliably; a 36-character uuid it may garble, and a
+    garbled id used to fall back to ADD: a silent duplicate of a current fact."""
+    related = [memory("Lives in Berlin"), memory("Works as a nurse")]
+
+    def answer(target: int) -> FakeLLM:
+        return FakeLLM(resolve=lambda p: {"action": "UPDATE", "target_id": target, "reason": "r"})
+
+    llm = answer(1)
+    picked = LlmResolver(llm).resolve("Works as a doctor", related)
+    [(_, payload)] = llm.calls
+    assert [e["id"] for e in payload["EXISTING"]] == [0, 1]
+    assert [e["fact"] for e in payload["EXISTING"]] == ["Lives in Berlin", "Works as a nurse"]
+    assert (picked.action, picked.target, picked.produced_by) == (
+        "UPDATE",
+        related[1].id,
+        "fake:fake-model",
+    )
+    for outside in (7, 2, -1):  # past the end, one past the last, and never Python's related[-1]
+        stray = LlmResolver(answer(outside)).resolve("Works as a doctor", related)
+        assert (stray.action, stray.target) == ("ADD", None)
+        assert "not among the candidates" in stray.reason
+
+
+def test_the_extractor_tells_the_model_when_the_conversation_was_observed() -> None:
+    """Without a date, "I moved on Monday" is stored as said and means nothing a month later."""
+    llm = FakeLLM(extract=user_lines)
+    observed = datetime(2026, 11, 12, 22, 30, tzinfo=UTC)
+    LlmExtractor(llm, clock=lambda: observed).extract([Message("user", "I moved on Monday")])
+    [(_, payload)] = llm.calls
+    assert payload["OBSERVED_DATE"] == "2026-11-12 (Thursday)"
+
+
 def test_an_update_can_keep_the_part_of_the_old_fact_that_still_holds() -> None:
     old = memory("lives in Wellington and works as a nurse")
-    answer = {"action": "UPDATE", "target_id": str(old.id), "reason": "moved",
+    answer = {"action": "UPDATE", "target_id": 0, "reason": "moved",
               "remainder": "works as a nurse"}  # fmt: skip
     llm = FakeLLM(resolve=lambda p: answer)
     resolution = LlmResolver(llm).resolve("moved to Auckland", [old])
