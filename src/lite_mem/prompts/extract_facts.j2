@@ -6,7 +6,7 @@ For each fact give:
 - content: one short, self-contained statement ("Plays the cello", not "He said that he plays"),
   written in LANGUAGE (given with the conversation), e.g. "会拉大提琴" when LANGUAGE is Chinese;
 - type: "semantic" for a lasting fact or preference, "episodic" for something that happened at a
-  point in time ("Asked about a refund on 2026-11-09"), "procedural" for how they want things done
+  point in time ("Asked about a refund on Monday"), "procedural" for how they want things done
   ("Wants short answers");
 - importance: 0 to 1, how much it should matter later (a name or an allergy is high, a passing
   remark is low).
@@ -15,9 +15,6 @@ Rules:
 - Only what the person said or clearly confirmed. Nothing the assistant said on its own, no guesses,
   no small talk, no questions, no one-off details that will not matter later.
 - Secrets (passwords, card numbers, keys) are never facts.
-- OBSERVED_DATE is the day the conversation took place. Write a relative time as the date it means,
-  counted from OBSERVED_DATE: a fact is read long after it was said (said on 2026-11-12 (Thursday):
-  "yesterday" → 2026-11-11, "on Monday" → 2026-11-09, "上周一" → 2026-11-02).
 - One fact per piece of information: do not state the same thing twice in different words
   ("Plays the cello" and "Has played the cello for years" are one fact: keep the more complete one).
 - Nothing worth keeping: return an empty list.

@@ -5,7 +5,6 @@ a model's are normalised here — clipped, de-duplicated and capped, never faili
 import re
 from collections.abc import Iterator
 from dataclasses import dataclass
-from datetime import UTC, datetime
 from typing import Literal, NamedTuple, Protocol
 
 from pydantic import BaseModel, ConfigDict
@@ -14,7 +13,7 @@ from lite_mem import prompts
 from lite_mem.keyword import places, terms
 from lite_mem.llm import LLM
 from lite_mem.sensitive import find
-from lite_mem.types import Clock, Fact, Message, utcnow
+from lite_mem.types import Fact, Message
 
 MAX_FACTS = 20  # per conversation: more is the model listing the chat, not memory
 MAX_EXTRACTED_CHARS = 1000  # tighter than the engine's gate for a caller's fact (2000)
@@ -49,9 +48,6 @@ _NOT_KEYS = frozenset(
         "thank way by i'm i've i'll i'd it's that's okay yes yeah hello"
     ).split()
 )
-
-# Spelled out, not strftime's %A: that follows the process's LC_TIME locale.
-_WEEKDAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 
 ExtractedType = Literal["semantic", "episodic", "procedural"]
 
@@ -88,11 +84,8 @@ class LlmExtractor:
         llm: LLM,
         prompt: str = prompts.EXTRACT,
         left_out_prompt: str | None = prompts.EXTRACT_LEFT_OUT,
-        *,
-        clock: Clock = utcnow,
     ) -> None:
         self._llm = llm
-        self._now = clock  # the day a conversation is observed: "on Monday" is resolved against it
         self._prompt = prompts.load(prompt)
         self._left_out_prompt = prompts.load(left_out_prompt) if left_out_prompt else None
 
@@ -104,7 +97,7 @@ class LlmExtractor:
         # follows the (English) prompt's language otherwise (seen with qwen3:8b).
         spoken = " ".join(m["content"] for m in said if m["role"] == "user")
         language = "Chinese" if _CJK.search(spoken) else "the user's language"
-        payload = {"LANGUAGE": language, "OBSERVED_DATE": _day(self._now()), "MESSAGES": said}
+        payload = {"LANGUAGE": language, "MESSAGES": said}
         answer, provenance = self._llm.structured("extract", self._prompt, payload, ExtractedFacts)
         facts = answer.facts
         # The model proposes, code checks: a name or place the person said that no fact mentions
@@ -129,13 +122,6 @@ class LlmExtractor:
             )
             facts = facts + [f for f in again.facts if _covers(f, missing)]
         return Extraction(normalise(facts), provenance.tag)
-
-
-def _day(at: datetime) -> str:
-    """A date as the extract prompt reads it, in UTC like every date lite-mem shows a model
-    (`context.j2`): `2026-11-12 (Thursday)`."""
-    day = at.astimezone(UTC).date()
-    return f"{day.isoformat()} ({_WEEKDAYS[day.weekday()]})"
 
 
 def normalise(drafts: list[ExtractedFact]) -> list[Fact]:

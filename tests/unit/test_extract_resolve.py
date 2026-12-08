@@ -103,13 +103,14 @@ def test_the_resolver_names_candidates_by_position_and_maps_the_answer_back() ->
         assert "not among the candidates" in stray.reason
 
 
-def test_the_extractor_tells_the_model_when_the_conversation_was_observed() -> None:
-    """Without a date, "I moved on Monday" is stored as said and means nothing a month later."""
+def test_the_extractor_sends_only_the_language_and_the_messages() -> None:
+    """No OBSERVED_DATE: with it qwen3:8b copied the prompt's examples and dropped facts (li's
+    "在 Shenzhen 工作" and "software engineer" kept 2/8 with the date, 8/8 without; 2026-12-07).
+    Relative dates wait for an `observed_at` API and an eval case that measures them."""
     llm = FakeLLM(extract=user_lines)
-    observed = datetime(2026, 11, 12, 22, 30, tzinfo=UTC)
-    LlmExtractor(llm, clock=lambda: observed).extract([Message("user", "I moved on Monday")])
+    LlmExtractor(llm).extract([Message("user", "I moved on Monday")])
     [(_, payload)] = llm.calls
-    assert payload["OBSERVED_DATE"] == "2026-11-12 (Thursday)"
+    assert sorted(payload) == ["LANGUAGE", "MESSAGES"]
 
 
 def test_an_update_can_keep_the_part_of_the_old_fact_that_still_holds() -> None:

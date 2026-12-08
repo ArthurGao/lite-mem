@@ -111,8 +111,8 @@ All interfaces are `typing.Protocol`; tests use fake implementations and do not 
   - a new fact whose text equals (up to case and spacing) a current memory of exactly the same scope among its related memories, or a fact
     this batch already accepted, is dropped without a `resolve` call, like a NOOP;
   - Extraction results are trimmed of whitespace, de-duplicated, and capped in count and length.
-  - The extractor sends `OBSERVED_DATE` (its clock's date and weekday, `2026-11-12 (Thursday)`, UTC by default) and the prompt asks for relative
-    times ("on Monday") to be written as the date they mean.
+  - The extractor sends only `LANGUAGE` and `MESSAGES`: no observed date (tried 2026-12-06, withdrawn 2026-12-07, see §12). A relative
+    time ("on Monday") is stored as said until an `observed_at` API and an eval case that measures it exist.
 
 ### Shape of a memory
 
@@ -591,6 +591,18 @@ See `CLAUDE.md`. The next stage does not start before the close-out is done.
     "我和老公小李住在杭州…" gave an extra "住在上海" in 10/10 calls before the change; with the `OBSERVED_DATE` rule, li's
     "在 Shenzhen 工作" became "住在上海" in 8/8 (before 0/8) and Shenzhen was lost. The examples are now "Plays the cello" /
     "会拉大提琴": li 8/8 Shenzhen, chen 8/8 杭州, no copy of the new example.
+- **2026-12-07, `OBSERVED_DATE` withdrawn (owner).** The eval with `m0` ids and the new examples still lost li's "software engineer"
+  and Shenzhen in 3/3 runs. Probe, 8 extractions each of li's "我是 Li，software engineer，在 Shenzhen 工作…" (both kept) and chen's
+  first message (no "上海"): old prompt + the date field 2/8 and 0/8, old prompt without it 8/8 and 0/8, new examples + the date
+  8/8 Shenzhen but "software engineer" 2–3/8, new examples without it 8/8 and 8/8. The field itself, not only its rule, changed
+  qwen3:8b's extraction, and no eval case measured its benefit. `LlmExtractor` is back to its pre-2026-12-06 code (no `clock`
+  argument); the prompts keep the new examples. emma's "Eats fish again" vs "Is vegetarian" stays a qwen3:8b limit: 0–1/8 UPDATE
+  with any id form for that wording, 6–8/8 for "Started eating fish again".
+- **2026-12-09, `resolve_conflict.j2` rule back to its old wording.** The confirming eval (no `OBSERVED_DATE`) still lost li's
+  Shenzhen in 3/3 main runs, now with both facts extracted: the resolver took "是 software engineer" as an UPDATE of
+  "在 Shenzhen 工作". Probe, 8 calls each: uuid ids 0/8 UPDATE; `m0` ids with the rule "target_id: that fact's id, copied as
+  listed" 6/8; `m0` ids with the old "target_id; null for ADD and NOOP" 0/8, and "Is no longer vegetarian and eats fish" vs
+  "Is vegetarian" still 8/8 UPDATE under both wordings. The extra wording pushed the model towards naming a target.
 
 ## 13. Open questions
 
