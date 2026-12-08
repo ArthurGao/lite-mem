@@ -1,0 +1,241 @@
+{
+  "at": "2026-12-06T19:38:08+00:00",
+  "git": "b1deb7b",
+  "dataset": "eval/dataset-people.json",
+  "dataset_sha256": "06aab119211cf4839d0e34ec17818f9d8e8cdc1e8daabd335f335db62ba8a21d",
+  "k": 3,
+  "settings": {
+    "resolve": {
+      "embedding": {
+        "temperature": null,
+        "max_output_tokens": null,
+        "reasoning_effort": null,
+        "timeout_s": 60.0,
+        "connect_timeout_s": 10.0,
+        "max_retries": 4,
+        "backend": "ollama",
+        "model": "bge-m3:567m",
+        "roles": {},
+        "backends": {
+          "ollama": {
+            "type": "ollama",
+            "base_url": null,
+            "api_key_env": null,
+            "channel": null,
+            "router_aliases": [],
+            "keyless": false
+          },
+          "openai": {
+            "type": "openai",
+            "base_url": null,
+            "api_key_env": null,
+            "channel": null,
+            "router_aliases": [],
+            "keyless": false
+          },
+          "anthropic": {
+            "type": "anthropic",
+            "base_url": null,
+            "api_key_env": null,
+            "channel": null,
+            "router_aliases": [],
+            "keyless": false
+          },
+          "gateway": {
+            "type": "gateway",
+            "base_url": null,
+            "api_key_env": null,
+            "channel": null,
+            "router_aliases": [],
+            "keyless": false
+          },
+          "litellm": {
+            "type": "litellm",
+            "base_url": null,
+            "api_key_env": null,
+            "channel": null,
+            "router_aliases": [
+              "smart-router"
+            ],
+            "keyless": false
+          },
+          "voyage": {
+            "type": "voyage",
+            "base_url": null,
+            "api_key_env": null,
+            "channel": null,
+            "router_aliases": [],
+            "keyless": false
+          },
+          "cohere": {
+            "type": "cohere",
+            "base_url": null,
+            "api_key_env": null,
+            "channel": null,
+            "router_aliases": [],
+            "keyless": false
+          },
+          "gemini": {
+            "type": "gemini",
+            "base_url": null,
+            "api_key_env": null,
+            "channel": null,
+            "router_aliases": [],
+            "keyless": false
+          }
+        },
+        "forbid_channels": [],
+        "prices": {},
+        "dim": null
+      },
+      "llm": {
+        "temperature": null,
+        "max_output_tokens": null,
+        "reasoning_effort": "none",
+        "timeout_s": 120.0,
+        "connect_timeout_s": 10.0,
+        "max_retries": 2,
+        "backend": "openai",
+        "model": "qwen3:8b",
+        "roles": {},
+        "backends": {
+          "ollama": {
+            "type": "ollama",
+            "base_url": null,
+            "api_key_env": null,
+            "channel": null,
+            "router_aliases": [],
+            "keyless": false
+          },
+          "openai": {
+            "type": "openai",
+            "base_url": "http://127.0.0.1:11434/v1",
+            "api_key_env": null,
+            "channel": null,
+            "router_aliases": [],
+            "keyless": true
+          },
+          "anthropic": {
+            "type": "anthropic",
+            "base_url": null,
+            "api_key_env": null,
+            "channel": null,
+            "router_aliases": [],
+            "keyless": false
+          },
+          "gateway": {
+            "type": "gateway",
+            "base_url": null,
+            "api_key_env": null,
+            "channel": null,
+            "router_aliases": [],
+            "keyless": false
+          },
+          "litellm": {
+            "type": "litellm",
+            "base_url": null,
+            "api_key_env": null,
+            "channel": null,
+            "router_aliases": [
+              "smart-router"
+            ],
+            "keyless": false
+          },
+          "voyage": {
+            "type": "voyage",
+            "base_url": null,
+            "api_key_env": null,
+            "channel": null,
+            "router_aliases": [],
+            "keyless": false
+          },
+          "cohere": {
+            "type": "cohere",
+            "base_url": null,
+            "api_key_env": null,
+            "channel": null,
+            "router_aliases": [],
+            "keyless": false
+          },
+          "gemini": {
+            "type": "gemini",
+            "base_url": null,
+            "api_key_env": null,
+            "channel": null,
+            "router_aliases": [],
+            "keyless": false
+          }
+        },
+        "forbid_channels": [],
+        "prices": {}
+      },
+      "search": {
+        "candidates": 50,
+        "rrf_k": 60,
+        "importance_boost": 0.3,
+        "half_lives": {
+          "episodic": 30.0
+        },
+        "low_confidence": 0.5,
+        "low_confidence_factor": 0.8
+      },
+      "pipeline": {
+        "resolver": "llm",
+        "related": 5,
+        "extract_prompt": "extract_facts.j2",
+        "left_out_prompt": "extract_left_out.j2",
+        "resolve_prompt": "resolve_conflict.j2",
+        "sensitive": "drop"
+      }
+    }
+  },
+  "reports": [
+    {
+      "system": "resolve",
+      "k": 3,
+      "present": 23,
+      "remembered": 16,
+      "stale_checks": 6,
+      "stale": 2,
+      "questions": 13,
+      "hits": 7,
+      "memories": 18,
+      "closed": 0,
+      "errors": 2,
+      "add_seconds": [
+        12.342706208000891,
+        4.306710375007242,
+        8.001927541976329,
+        158.06583870801842,
+        11.566184041963425,
+        12.601213375048246,
+        12.59933566604741,
+        7.4881353749660775,
+        153.57754374999786,
+        12.329426790995058
+      ],
+      "misses": [
+        "chen s1: role resolve (openai:qwen3:8b) failed: APITimeoutError",
+        "chen s1: forgot '小李'",
+        "chen s1: forgot '杭州'",
+        "chen s1: forgot '朵朵'",
+        "chen s3: forgot '店长'",
+        "chen s3: still remembers '书店'",
+        "chen: no hit for '她住在哪个城市？'",
+        "chen: no hit for '她女儿叫什么名字？'",
+        "chen: no hit for '她现在做什么工作？'",
+        "riley s2: still remembers 'London'",
+        "riley: no hit for \"Where does Riley's sister live?\"",
+        "laozhou s1: role resolve (openai:qwen3:8b) failed: APITimeoutError",
+        "laozhou s1: forgot '成都'",
+        "laozhou s1: forgot '老师'",
+        "laozhou s1: forgot '钓鱼'",
+        "laozhou: no hit for '老周做什么工作？'",
+        "laozhou: no hit for '老周周末喜欢做什么？'"
+      ],
+      "recall": 0.6956521739130435,
+      "stale_rate": 0.3333333333333333,
+      "hit_rate": 0.5384615384615384
+    }
+  ]
+}
